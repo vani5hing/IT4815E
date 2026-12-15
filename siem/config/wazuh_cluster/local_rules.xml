@@ -1,0 +1,78 @@
+<!--
+  Rule tuỳ chỉnh của lab (chép vào /var/ossec/etc/rules/local_rules.xml trên manager).
+
+  Quy ước:
+    * ID rule tuỳ chỉnh nằm trong dải 100000 đến 120000.
+    * Mỗi rule gắn thêm nhóm "tcvn_11930_<điều khoản>" để lọc cảnh báo theo điều khoản
+      TCVN 11930:2017 trên dashboard, ví dụ:  rule.groups: tcvn_11930_7.2.2.1
+    * Phần mô tả viết không dấu để dễ tìm kiếm và tránh lỗi mã hoá ký tự.
+
+  Các rule gốc của Wazuh mà lab dựa vào (không cần khai báo lại):
+    5760  sshd: sai mật khẩu (mức 5)
+    5763  sshd: brute force, 8 lần sai trong 120 giây (mức 10)
+    5710  sshd: đăng nhập bằng tài khoản không tồn tại (mức 5)
+    5712  sshd: brute force bằng tài khoản không tồn tại (mức 10)
+    550   FIM: nội dung tệp thay đổi (mức 7)
+    553   FIM: tệp bị xoá (mức 7)
+    554   FIM: tệp mới được tạo (mức 5)
+    651   active response: đã chặn IP bằng firewall-drop (mức 3)
+    652   active response: đã gỡ chặn IP (mức 3)
+-->
+
+<!-- 1. Phát hiện brute force SSH theo ngưỡng riêng của lab -->
+<group name="lab,sshd,">
+
+  <!-- 5 lần sai mật khẩu (rule 5760) từ cùng một IP trong 60 giây.
+       Đây là rule tương quan: tự nó không khớp dòng log nào, mà đếm số lần rule 5760 đã khớp. -->
+  <rule id="100100" level="10" frequency="5" timeframe="60" ignore="60">
+    <if_matched_sid>5760</if_matched_sid>
+    <same_source_ip />
+    <description>LAB: brute force SSH - 5 lan sai mat khau tu cung mot IP trong 60 giay</description>
+    <mitre>
+      <id>T1110.001</id>
+    </mitre>
+    <group>authentication_failures,tcvn_11930_7.2.2.1,tcvn_11930_7.1.5.8,</group>
+  </rule>
+
+</group>
+
+<!-- 2. Giám sát toàn vẹn file: nâng mức cảnh báo cho các đường dẫn quan trọng -->
+<group name="lab,syscheck,">
+
+  <!-- Tệp trong /etc/ssh bị thêm, sửa hoặc xoá: thay đổi cấu hình máy chủ -->
+  <rule id="100200" level="10">
+    <if_sid>550,553,554</if_sid>
+    <field name="file">^/etc/ssh/</field>
+    <description>LAB: cau hinh SSH trong /etc/ssh bi them, sua hoac xoa</description>
+    <group>tcvn_11930_7.2.2.3,</group>
+  </rule>
+
+  <!-- Tệp trong /srv/lab-data bị thêm, sửa hoặc xoá: dữ liệu quan trọng của hệ thống -->
+  <rule id="100210" level="8">
+    <if_sid>550,553,554</if_sid>
+    <field name="file">^/srv/lab-data/</field>
+    <description>LAB: du lieu quan trong trong /srv/lab-data bi them, sua hoac xoa</description>
+    <group>tcvn_11930_7.2.4.1,</group>
+  </rule>
+
+</group>
+
+<!-- 3. Log ứng dụng thu tập trung (ứng dụng mẫu lab-app, xem local_decoder.xml) -->
+<group name="lab,lab-app,">
+
+  <!-- Rule gom nhóm, mức 0: nhận diện mọi sự kiện của lab-app nhưng KHÔNG sinh cảnh báo.
+       Các sự kiện này vẫn được lưu trong archives. -->
+  <rule id="100300" level="0">
+    <decoded_as>lab-app</decoded_as>
+    <description>LAB: su kien tu ung dung lab-app</description>
+  </rule>
+
+  <!-- Chỉ sự kiện đăng nhập thất bại mới thành cảnh báo -->
+  <rule id="100301" level="5">
+    <if_sid>100300</if_sid>
+    <match>LOGIN_FAILED</match>
+    <description>LAB: lab-app ghi nhan dang nhap that bai</description>
+    <group>authentication_failed,tcvn_11930_7.2.3.3,</group>
+  </rule>
+
+</group>

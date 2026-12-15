@@ -1,0 +1,24 @@
+<!--
+  Decoder tuỳ chỉnh của lab (chép vào /var/ossec/etc/decoders/local_decoder.xml trên manager).
+
+  Decoder tách các trường có nghĩa ra khỏi dòng log thô để rule dùng được.
+  Ví dụ dòng log của ứng dụng mẫu "lab-app":
+
+    Dec 14 10:00:00 victim lab-app[1234]: LOGIN_FAILED user=alice src=192.168.56.1
+
+  Bước tiền giải mã của Wazuh tự tách phần đầu syslog (thời gian, tên máy, tên chương trình).
+  Decoder cha nhận diện chương trình "lab-app"; decoder con tách hành động, tài khoản, IP nguồn.
+
+  Phần mềm của nhóm khác muốn dùng lại decoder này chỉ cần ghi log theo đúng mẫu trên
+  với tên chương trình bắt đầu bằng "lab-app".
+-->
+
+<decoder name="lab-app">
+  <program_name>^lab-app</program_name>
+</decoder>
+
+<decoder name="lab-app-event">
+  <parent>lab-app</parent>
+  <regex>^(\S+) user=(\S+) src=(\S+)</regex>
+  <order>action, dstuser, srcip</order>
+</decoder>
