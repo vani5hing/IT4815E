@@ -242,7 +242,25 @@ fi
 log "Trang thai cac tien trinh cua manager"
 docker compose exec -T wazuh.manager /var/ossec/bin/wazuh-control status || true
 
-if docker compose exec -T wazuh.manager /var/ossec/bin/wazuh-control status 2>/dev/null | grep -q 'wazuh-analysisd is running'; then
+analysisd_running() { # wazuh-analysisd có đang chạy không
+  # Lấy kết quả vào biến rồi mới so khớp: "wazuh-control status" trả mã thoát 1 khi có tiến trình
+  # tuỳ chọn không chạy (wazuh-clusterd, wazuh-maild...), nên không được nối thẳng vào grep dưới "pipefail".
+  local status
+  status="$(docker compose exec -T wazuh.manager /var/ossec/bin/wazuh-control status 2>/dev/null || true)"
+  case "$status" in
+    *"wazuh-analysisd is running"*) return 0 ;;
+  esac
+  return 1
+}
+
+# Manager khởi động các tiến trình lần lượt, nên chờ tối đa 2 phút trước khi kết luận.
+analysisd_ok=no
+for _ in $(seq 1 24); do
+  if analysisd_running; then analysisd_ok=yes; break; fi
+  sleep 5
+done
+
+if [ "$analysisd_ok" = yes ]; then
   log "wazuh-analysisd dang chay: rule va decoder tuy chinh hop le"
 else
   printf '\n[setup] wazuh-analysisd khong chay. Thuong do loi cu phap trong local_rules.xml hoac local_decoder.xml.\n' >&2

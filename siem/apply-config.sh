@@ -41,6 +41,17 @@ else
   log "Khong co python3, bo qua buoc kiem tra cu phap XML"
 fi
 
+analysisd_running() { # wazuh-analysisd có đang chạy không
+  # Lấy kết quả vào biến rồi mới so khớp: "wazuh-control status" trả mã thoát 1 khi có tiến trình
+  # tuỳ chọn không chạy (wazuh-clusterd, wazuh-maild...), nên không được nối thẳng vào grep dưới "pipefail".
+  local status
+  status="$(docker compose exec -T wazuh.manager /var/ossec/bin/wazuh-control status 2>/dev/null || true)"
+  case "$status" in
+    *"wazuh-analysisd is running"*) return 0 ;;
+  esac
+  return 1
+}
+
 # --- 2. Khởi động lại manager ------------------------------------------------------------------
 log "Khoi dong lai container wazuh.manager"
 docker compose restart wazuh.manager
@@ -49,8 +60,7 @@ docker compose restart wazuh.manager
 log "Cho wazuh-analysisd chay lai (toi da 2 phut)"
 ok=no
 for _ in $(seq 1 24); do
-  if docker compose exec -T wazuh.manager /var/ossec/bin/wazuh-control status 2>/dev/null \
-      | grep -q 'wazuh-analysisd is running'; then
+  if analysisd_running; then
     ok=yes
     break
   fi
